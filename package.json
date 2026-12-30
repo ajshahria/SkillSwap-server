@@ -7,8 +7,9 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "check": "node --check index.js && node --check src/app.js",
-    "seed": "node scripts/seed-domain.js",
-    "test": "node --test"
+    "seed": "node scripts/seed.js",
+    "test": "node --test test/*.test.js",
+    "dev:memory": "node scripts/dev-memory.js"
   },
   "keywords": [],
   "author": "",
@@ -21,5 +22,9 @@
     "jose-cjs": "^6.2.3",
     "mongodb": "^7.3.0",
     "stripe": "^22.6.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.3.2"
   }
 }
