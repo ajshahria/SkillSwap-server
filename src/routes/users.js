@@ -2,41 +2,38 @@ const express = require("express");
 const { getCollections } = require("../database");
 const { authenticate, allowRoles } = require("../auth");
 const { HttpError, asyncHandler } = require("../http");
-const { objectId, text, positiveNumber, safeUrl } = require("../validation");
+const { objectId, text, positiveNumber, safeUrl, skillList } = require("../validation");
+const { publicFreelancer, maskEmail } = require("../serializers");
 const router = express.Router();
-router.get("/users/login-status/:email", asyncHandler(async (req, res) => {
-  const { users } = await getCollections();
-  const user = await users.findOne({ email: req.params.email.toLowerCase() }, { projection: { _id: 0, isBlocked: 1 } });
-  res.json({ exists: Boolean(user), isBlocked: Boolean(user?.isBlocked) });
-}));
 router.get("/freelancers", asyncHandler(async (_req, res) => {
   const { users } = await getCollections();
-  res.json(await users.find({ role: "freelancer", isBlocked: { $ne: true } }, { projection: { emailVerified: 0 } }).sort({ rating: -1, completedJobs: -1 }).toArray());
+  const rows = await users.find({ role: "freelancer", isBlocked: { $ne: true } }).sort({ rating: -1, completedJobs: -1 }).limit(100).toArray();
+  res.json(rows.map(publicFreelancer));
 }));
-router.get("/freelancers/:email", asyncHandler(async (req, res) => {
+router.get("/freelancers/:id", asyncHandler(async (req, res) => {
   const { users } = await getCollections();
-  const user = await users.findOne({ email: req.params.email.toLowerCase(), role: "freelancer", isBlocked: { $ne: true } }, { projection: { emailVerified: 0 } });
+  const user = await users.findOne({ _id: objectId(req.params.id), role: "freelancer", isBlocked: { $ne: true } });
   if (!user) throw new HttpError(404, "Freelancer not found");
-  res.json(user);
+  res.json(publicFreelancer(user));
 }));
-router.get("/users", authenticate, allowRoles("admin"), asyncHandler(async (_req, res) => {
+router.get("/users", authenticate, allowRoles("admin"), asyncHandler(async (req, res) => {
   const { users } = await getCollections();
-  res.json(await users.find({}, { projection: { emailVerified: 0 } }).sort({ createdAt: -1 }).toArray());
+  const rows = await users.find({}, { projection: { emailVerified: 0, stripe_subscription_id: 0, ended_subscriptions: 0 } }).sort({ createdAt: -1 }).toArray();
+  res.json(req.user.isDemo ? rows.map((user) => ({ ...user, email: maskEmail(user.email) })) : rows);
 }));
 router.get("/users/me", authenticate, (req, res) => res.json(req.user));
 router.patch("/users/:id", authenticate, asyncHandler(async (req, res) => {
   const targetId = objectId(req.params.id);
   if (req.user.role !== "admin" && !req.user._id.equals(targetId)) throw new HttpError(403, "You can only edit your own profile");
+  if (req.user.isDemo) throw new HttpError(403, "Demo profiles cannot be edited");
   const update = {};
   if (req.body.name !== undefined) update.name = text(req.body.name, "name", { min: 2, max: 80 });
   if (req.body.image !== undefined) update.image = safeUrl(req.body.image, "image", true);
   if (req.body.title !== undefined) update.title = text(req.body.title, "title", { max: 100, optional: true }) || "";
   if (req.body.bio !== undefined) update.bio = text(req.body.bio, "bio", { max: 1000, optional: true }) || "";
   if (req.body.hourlyRate !== undefined) update.hourlyRate = positiveNumber(req.body.hourlyRate, "hourlyRate");
-  if (req.body.skills !== undefined) {
-    if (!Array.isArray(req.body.skills) || req.body.skills.length > 20) throw new HttpError(400, "skills must be an array of at most 20 items");
-    update.skills = req.body.skills.map((skill) => text(skill, "skill", { max: 40 }));
-  }
+  if (req.body.skills !== undefined) update.skills = skillList(req.body.skills);
+  if (!Object.keys(update).length) throw new HttpError(400, "Nothing to update");
   const { users } = await getCollections(); await users.updateOne({ _id: targetId }, { $set: update }); res.json({ success: true });
 }));
 router.patch("/users/:id/block", authenticate, allowRoles("admin"), asyncHandler(async (req, res) => {
