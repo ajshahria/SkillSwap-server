@@ -147,7 +147,9 @@ describe("project workflow", () => {
     const project = await status();
     assert.equal(project.escrowStatus, "released");
     assert.deepEqual(project.timeline.map((event) => event.type), ["hired", "delivered", "changes_requested", "delivered", "approved", "reviewed"]);
-    const saved = await t.collections.users.findOne({ _id: freelancer._id });
+    // A stored figure must not be trusted: older accounts still carry an invented one.
+    await t.collections.users.updateOne({ _id: freelancer._id }, { $set: { completedJobs: 92 } });
+    const { body: saved } = await client.get(`/api/freelancers/${freelancer._id}`).expect(200);
     assert.deepEqual([saved.completedJobs, saved.rating, saved.reviewCount], [1, 4, 1]);
   });
   test("outsiders cannot see a project or write in it", async () => {
@@ -212,7 +214,8 @@ describe("demo seed", () => {
     await seed(); const first = await t.collections.tasks.countDocuments();
     await seed(); assert.equal(await t.collections.tasks.countDocuments(), first);
     await client.get(`/api/projects/${taskId}`).expect(200);
-    const demo = await t.collections.users.findOne({ email: "demo-freelancer@example.com" });
+    const { body: people } = await client.get("/api/freelancers").expect(200);
+    const demo = people.find((person) => person.name === "Arif Hasan");
     assert.deepEqual([demo.rating, demo.reviewCount, demo.completedJobs], [4.5, 2, 2]);
   });
 });

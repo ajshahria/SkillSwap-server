@@ -66,10 +66,9 @@ router.patch("/projects/:id/approve", authenticate, allowRoles("client"), loadPr
   const completedAt = new Date(); const { task, proposal } = req.project;
   await transition(req, {
     from: "Submitted", to: "Completed", type: "approved", taskFields: { completedAt },
-    extra: async ({ proposals, payments, users }, options) => {
+    extra: async ({ proposals, payments }, options) => {
       await proposals.updateOne({ _id: proposal._id }, { $set: { status: "Completed", completion_date: completedAt } }, options);
       await payments.updateOne({ task_id: task._id, payment_status: "paid" }, { $set: { escrow_status: "released", released_at: completedAt } }, options);
-      await users.updateOne({ _id: proposal.freelancer_id }, { $inc: { completedJobs: 1 } }, options);
     },
   }); res.json({ success: true });
 }));
