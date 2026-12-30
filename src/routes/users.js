@@ -5,16 +5,26 @@ const { HttpError, asyncHandler } = require("../http");
 const { objectId, text, positiveNumber, safeUrl, skillList } = require("../validation");
 const { publicFreelancer, maskEmail } = require("../serializers");
 const router = express.Router();
+// Counted from finished projects, so a profile can never claim work that did not happen here.
+async function withCompletedJobs(rows) {
+  const { proposals } = await getCollections();
+  const counts = await proposals.aggregate([
+    { $match: { freelancer_id: { $in: rows.map((row) => row._id) }, status: "Completed" } },
+    { $group: { _id: "$freelancer_id", total: { $sum: 1 } } },
+  ]).toArray();
+  const totals = new Map(counts.map((row) => [String(row._id), row.total]));
+  return rows.map((row) => ({ ...row, completedJobs: totals.get(String(row._id)) || 0 }));
+}
 router.get("/freelancers", asyncHandler(async (_req, res) => {
   const { users } = await getCollections();
-  const rows = await users.find({ role: "freelancer", isBlocked: { $ne: true } }).sort({ rating: -1, completedJobs: -1 }).limit(100).toArray();
-  res.json(rows.map(publicFreelancer));
+  const rows = await users.find({ role: "freelancer", isBlocked: { $ne: true } }).sort({ rating: -1, createdAt: 1 }).limit(100).toArray();
+  res.json((await withCompletedJobs(rows)).map(publicFreelancer));
 }));
 router.get("/freelancers/:id", asyncHandler(async (req, res) => {
   const { users } = await getCollections();
   const user = await users.findOne({ _id: objectId(req.params.id), role: "freelancer", isBlocked: { $ne: true } });
   if (!user) throw new HttpError(404, "Freelancer not found");
-  res.json(publicFreelancer(user));
+  res.json(publicFreelancer((await withCompletedJobs([user]))[0]));
 }));
 router.get("/users", authenticate, allowRoles("admin"), asyncHandler(async (req, res) => {
   const { users } = await getCollections();

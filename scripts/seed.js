@@ -42,7 +42,7 @@ async function seed() {
   const people = {};
   for (const { key, ...profile } of accounts) {
     people[key] = await users.findOneAndUpdate({ email: profile.email }, {
-      $set: { ...profile, isDemo: true, isBlocked: false, emailVerified: true, plan: profile.role === "freelancer" ? "freelancer_growth" : "", completedJobs: 0, reviewCount: 0, rating: null, updatedAt: new Date() },
+      $set: { ...profile, isDemo: true, isBlocked: false, emailVerified: true, plan: profile.role === "freelancer" ? "freelancer_growth" : "", reviewCount: 0, rating: null, updatedAt: new Date() },
       $setOnInsert: { createdAt: ago(120) },
     }, { upsert: true, returnDocument: "after" });
   }
@@ -112,7 +112,7 @@ async function seed() {
   }
   for (const person of Object.values(people).filter((user) => user.role === "freelancer")) {
     const rows = await reviews.find({ reviewee_email: person.email }).toArray();
-    if (rows.length) await users.updateOne({ _id: person._id }, { $set: { rating: rows.reduce((sum, row) => sum + row.rating, 0) / rows.length, reviewCount: rows.length, completedJobs: rows.length } });
+    if (rows.length) await users.updateOne({ _id: person._id }, { $set: { rating: rows.reduce((sum, row) => sum + row.rating, 0) / rows.length, reviewCount: rows.length } });
   }
   return { people };
 }
