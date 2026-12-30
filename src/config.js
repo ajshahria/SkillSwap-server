@@ -10,5 +10,6 @@ const env = {
   clientOrigins,
   primaryClientUrl: clientOrigins[0],
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
 };
 module.exports = { env };
